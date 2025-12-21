@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Velora TV Premium</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <style>
+        :root { 
+            --accent: #ff0a16; 
+            --bg: #050505;
+            --glass: rgba(255, 255, 255, 0.05);
+            --anim-speed: 0.4s;
+        }
+        
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: var(--bg); color: white; 
+            font-family: 'Inter', 'Segoe UI', sans-serif; 
+            overflow: hidden; outline: none;
+        }
+
+        #player-container { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1;
+            transition: transform var(--anim-speed) ease, filter var(--anim-speed) ease;
+        }
+
+        body.menu-active #player-container { transform: scale(0.95); filter: brightness(0.4) blur(10px); }
+
+        iframe { width: 100%; height: 100%; border: none; }
+
+        /* Zonas sensibles al mouse */
+        .mouse-zone {
+            position: fixed; z-index: 100; opacity: 0; transition: all 0.3s ease;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1);
+        }
+        .mouse-zone:hover { opacity: 1; }
+
+        .touch-side { top: 50%; transform: translateY(-50%); width: 60px; height: 100px; cursor: pointer; }
+        .touch-left { left: 0; border-radius: 0 15px 15px 0; }
+        .touch-right { right: 0; border-radius: 15px 0 0 15px; }
+        
+        .arrow { width: 18px; height: 18px; border-top: 4px solid white; border-left: 4px solid white; }
+        .arrow-left { transform: rotate(-45deg); margin-left: 10px; }
+        .arrow-right { transform: rotate(135deg); margin-right: 10px; }
+
+        .top-menu-zone { top: 0; left: 50%; transform: translateX(-50%); width: 150px; height: 45px; border-radius: 0 0 15px 15px; cursor: pointer; border-top: none; }
+        .bottom-zone { bottom: 0; left: 50%; transform: translateX(-50%); width: 120px; height: 40px; border-radius: 15px 15px 0 0; cursor: pointer; border-bottom: none; }
+        
+        /* Teclado */
+        #android-keypad {
+            position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: rgba(0,0,0,0.95); backdrop-filter: blur(25px);
+            padding: 15px; border-radius: 20px; border: 1px solid var(--accent);
+            display: grid; grid-template-columns: repeat(3, 55px); gap: 10px;
+            z-index: 2000; opacity: 0; pointer-events: none; transition: 0.3s ease;
+        }
+        #android-keypad.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+        .key { background: var(--glass); border: 1px solid rgba(255,255,255,0.1); height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 10px; font-weight: 700; cursor: pointer; }
+        .key:active { background: var(--accent); }
+
+        /* === HUD ACTUALIZADO === */
+        #hud {
+            position: fixed; top: 40px; left: 40px; z-index: 10;
+            padding: 12px 25px; 
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border-left: 5px solid var(--accent);
+            border-radius: 2px;
+            transform: translateX(-40px); opacity: 0; 
+            transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+        }
+        #hud.show { opacity: 1; transform: translateX(0); }
+        .hud-label { font-size: 10px; text-transform: uppercase; color: var(--accent); letter-spacing: 3px; font-weight: 900; margin-bottom: 2px; }
+        .hud-main { font-size: 28px; font-weight: 200; color: white; letter-spacing: 1px; }
+        .hud-main b { font-weight: 200; } /* Sin negritas por petición */
+
+        #num-selector {
+            position: fixed; top: 40px; right: 40px; z-index: 1000;
+            background: var(--accent); padding: 10px 30px; font-size: 35px; font-weight: 900; border-radius: 10px; display: none;
+        }
+
+        /* Menú Principal */
+        #navbar {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.96); backdrop-filter: blur(50px);
+            z-index: 1500; display: none; padding: 60px; box-sizing: border-box; overflow-y: auto;
+        }
+        .menu-header { text-align: center; margin-bottom: 40px; }
+        .menu-logo { font-size: 42px; font-weight: 900; color: white; letter-spacing: 8px; margin: 0; }
+        .menu-credits { font-size: 11px; text-transform: uppercase; color: rgba(255,255,255,0.4); letter-spacing: 3px; margin-top: 5px; font-weight: 300; }
+
+        .category-name { font-size: 14px; text-transform: uppercase; color: rgba(255,255,255,0.3); border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; margin: 30px 0 15px; letter-spacing: 3px; }
+        .channels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+        .card { background: var(--glass); padding: 25px; border-radius: 15px; text-align: center; border: 1px solid rgba(255,255,255,0.05); transition: 0.3s; cursor: pointer; }
+        .card.focused, .card:hover { background: var(--accent); transform: scale(1.05); }
+    </style>
+</head>
+<body onclick="window.focus()" onmouseover="window.focus()">
+
+    <div id="num-selector">--</div>
+
+    <div id="hud">
+        <div class="hud-label">Estás viendo</div>
+        <div id="hud-content" class="hud-main">CH <b>01</b> - TUDN</div>
+    </div>
+
+    <div class="mouse-zone touch-side touch-left" onclick="cambiarCanal(-1)"><div class="arrow arrow-left"></div></div>
+    <div class="mouse-zone touch-side touch-right" onclick="cambiarCanal(1)"><div class="arrow arrow-right"></div></div>
+    
+    <div class="mouse-zone top-menu-zone" onclick="toggleMenu()"><div style="font-size:11px; letter-spacing:5px; font-weight:900;">MENU</div></div>
+    
+    <div class="mouse-zone bottom-zone" onclick="toggleKeypad()"><div style="font-size:18px;">⌨</div></div>
+
+    <div id="android-keypad">
+        <div class="key" onclick="handleNumbers(1)">1</div><div class="key" onclick="handleNumbers(2)">2</div><div class="key" onclick="handleNumbers(3)">3</div>
+        <div class="key" onclick="handleNumbers(4)">4</div><div class="key" onclick="handleNumbers(5)">5</div><div class="key" onclick="handleNumbers(6)">6</div>
+        <div class="key" onclick="handleNumbers(7)">7</div><div class="key" onclick="handleNumbers(8)">8</div><div class="key" onclick="handleNumbers(9)">9</div>
+        <div class="key" style="grid-column: 2" onclick="handleNumbers(0)">0</div>
+        <div class="key" style="grid-column: span 3; font-size:10px;" onclick="toggleKeypad()">CERRAR</div>
+    </div>
+
+    <nav id="navbar">
+        <div class="menu-header">
+            <h1 class="menu-logo">VELORA TV</h1>
+            <div class="menu-credits">Creado por Kevin Luna</div>
+        </div>
+        <div id="contenedor-canales"></div>
+    </nav>
+
+    <div id="player-container">
+        <iframe id="main-player" src="" allowfullscreen></iframe>
+    </div>
+
+    <script>
+        const canales = [
+            {id: 'tudn', nombre: 'TUDN', cat: 'Deportes'}, {id: 'golperu', nombre: 'GOL PERU', cat: 'Deportes'}, {id: 'tntsports', nombre: 'TNT Sports', cat: 'Deportes'},
+            {id: 'espnpremium', nombre: 'ESPN Premium Lat', cat: 'Deportes'}, {id: 'espnpremiumargentina', nombre: 'ESPN Premium Arg', cat: 'Deportes'}, {id: 'tycsports', nombre: 'TyC Sports', cat: 'Deportes'},
+            {id: 'foxsports', nombre: 'Fox Sports', cat: 'Deportes'}, {id: 'foxsports2', nombre: 'Fox Sports 2', cat: 'Deportes'}, {id: 'foxsports3', nombre: 'Fox Sports 3', cat: 'Deportes'},
+            {id: 'foxdeportes', nombre: 'Fox Deportes', cat: 'Deportes'}, {id: 'espn', nombre: 'ESPN Lat', cat: 'Deportes'}, {id: 'espnar', nombre: 'ESPN Argentina', cat: 'Deportes'},
+            {id: 'espncol', nombre: 'ESPN Colombia', cat: 'Deportes'}, {id: 'espn2', nombre: 'ESPN 2', cat: 'Deportes'}, {id: 'espn3', nombre: 'ESPN 3', cat: 'Deportes'},
+            {id: 'espn4', nombre: 'ESPN 4', cat: 'Deportes'}, {id: 'espn5', nombre: 'ESPN 5', cat: 'Deportes'}, {id: 'espn6', nombre: 'ESPN 6', cat: 'Deportes'},
+            {id: 'espn7', nombre: 'ESPN 7', cat: 'Deportes'}, {id: 'directvsports', nombre: 'Directv Sports', cat: 'Deportes'}, {id: 'directvsports2', nombre: 'Directv Sports 2', cat: 'Deportes'},
+            {id: 'directvsportsplus', nombre: 'Directv Sports Plus', cat: 'Deportes'}, {id: 'foxsportsmexico', nombre: 'Fox Sports MX', cat: 'Deportes'}, {id: 'foxsports2mexico', nombre: 'Fox Sports 2 MX', cat: 'Deportes'},
+            {id: 'foxsports3mexico', nombre: 'Fox Sports 3 MX', cat: 'Deportes'}, {id: 'espnmexico', nombre: 'ESPN MX', cat: 'Deportes'}, {id: 'espn2mexico', nombre: 'ESPN 2 MX', cat: 'Deportes'},
+            {id: 'espn3mexico', nombre: 'ESPN 3 MX', cat: 'Deportes'}, {id: 'espn4mexico', nombre: 'ESPN 4 MX', cat: 'Deportes'}, {id: 'espn5mexico', nombre: 'ESPN 5 MX', cat: 'Deportes'},
+            {id: 'tvcdeportes', nombre: 'TVC Deportes', cat: 'Deportes'}, {id: 'liga1', nombre: 'Liga 1', cat: 'Deportes'}, {id: 'liga1max', nombre: 'Liga 1 Max', cat: 'Deportes'},
+            {id: 'foxsportspremium', nombre: 'Fox Sports Premium', cat: 'Deportes'}, {id: 'movistardeportes', nombre: 'Movistar Deportes PE', cat: 'Deportes'}, {id: 'daznf1', nombre: 'DAZN F1', cat: 'Deportes'},
+            {id: 'daznlaliga', nombre: 'DAZN La Liga', cat: 'Deportes'}, {id: 'movistarligadecampeones', nombre: 'M. Liga de Campeones', cat: 'Deportes'}, {id: 'winsports', nombre: 'Win Sports', cat: 'Deportes'},
+            {id: 'winsportsplus', nombre: 'Win Sports Plus', cat: 'Deportes'}, {id: 'beinsportsxtra', nombre: 'Bein Sports Xtra', cat: 'Deportes'}, {id: 'movistarlaliga', nombre: 'Movistar La Liga', cat: 'Deportes'},
+            {id: 'nba', nombre: 'NBA TV', cat: 'Deportes'}, {id: 'movistardeporteses', nombre: 'Movistar Deportes ES', cat: 'Deportes'}, {id: 'aztecadeportes', nombre: 'Azteca Deportes', cat: 'Deportes'},
+            {id: 'tntsportschile', nombre: 'TNT Sports Chile', cat: 'Deportes'}, {id: 'mlbnetwork', nombre: 'MLB Network', cat: 'Deportes'}, {id: 'skysportsmexico', nombre: 'Sky Sports MX', cat: 'Deportes'},
+            {id: 'skysportsbundesliga', nombre: 'Sky Sports Bundesliga', cat: 'Deportes'}, {id: 'skysportsf1', nombre: 'Sky Sports F1', cat: 'Deportes'},
+            {id: 'azteca7', nombre: 'Azteca 7', cat: 'Nacionales'}, {id: 'canal5', nombre: 'Canal 5', cat: 'Nacionales'}, {id: 'latina', nombre: 'Latina', cat: 'Nacionales'},
+            {id: 'americatv', nombre: 'America TV', cat: 'Nacionales'}, {id: 'telefe', nombre: 'Telefe', cat: 'Nacionales'}, {id: 'eltrece', nombre: 'El Trece', cat: 'Nacionales'},
+            {id: 'telemundo51', nombre: 'Telemundo Miami', cat: 'Nacionales'}, {id: 'aztecauno', nombre: 'Azteca Uno', cat: 'Nacionales'}, {id: 'lasestrellas', nombre: 'Las Estrellas', cat: 'Nacionales'},
+            {id: 'caracol', nombre: 'Caracol', cat: 'Nacionales'}, {id: 'atv', nombre: 'ATV', cat: 'Nacionales'}, {id: 'univision', nombre: 'Univision', cat: 'Nacionales'},
+            {id: 'telemundopr', nombre: 'Telemundo PR', cat: 'Nacionales'}, {id: 'willax', nombre: 'Willax TV', cat: 'Nacionales'}, {id: 'globaltv', nombre: 'Global TV', cat: 'Nacionales'},
+            {id: 'rcn', nombre: 'RCN', cat: 'Nacionales'}, {id: 'antena3', nombre: 'Antena 3', cat: 'Nacionales'}, {id: 'tvpublica', nombre: 'TV Publica', cat: 'Nacionales'},
+            {id: 'space', nombre: 'Space', cat: 'Cine'}, {id: 'warnerchannel', nombre: 'Warner Bros TV', cat: 'Cine'}, {id: 'tnt', nombre: 'TNT', cat: 'Cine'},
+            {id: 'starchannel', nombre: 'Star Channel', cat: 'Cine'}, {id: 'cinemax', nombre: 'Cinemax', cat: 'Cine'}, {id: 'cinecanal', nombre: 'Cinecanal', cat: 'Cine'},
+            {id: 'distritocomedia', nombre: 'Distrito Comedia', cat: 'Cine'}, {id: 'galavision', nombre: 'Galavision', cat: 'Cine'}, {id: 'tlnovelas', nombre: 'tlNovelas', cat: 'Cine'},
+            {id: 'syfy', nombre: 'Syfy USA', cat: 'Cine'}, {id: 'unicable', nombre: 'Unicable', cat: 'Cine'}, {id: 'fx', nombre: 'FX', cat: 'Cine'},
+            {id: 'goldenplus', nombre: 'Golden Plus', cat: 'Cine'}, {id: 'goldenedge', nombre: 'Golden Edge', cat: 'Cine'}, {id: 'goldenpremier', nombre: 'Golden Premiere', cat: 'Cine'},
+            {id: 'tntseries', nombre: 'TNT Series', cat: 'Cine'}, {id: 'sony', nombre: 'Sony Channel', cat: 'Cine'}, {id: 'axn', nombre: 'AXN', cat: 'Cine'},
+            {id: 'universalchannel', nombre: 'Universal TV', cat: 'Cine'}, {id: 'studiouniversal', nombre: 'Studio Universal', cat: 'Cine'}, {id: 'amc', nombre: 'AMC', cat: 'Cine'},
+            {id: 'paramountchannel', nombre: 'Paramount', cat: 'Cine'}, {id: 'mtv', nombre: 'MTV', cat: 'Cine'}, {id: 'comedycentral', nombre: 'Comedy Central', cat: 'Cine'},
+            {id: 'tntnovelas', nombre: 'TNT Novelas', cat: 'Cine'}, {id: 'universalcinema', nombre: 'Universal Cinema', cat: 'Cine'},
+            {id: 'history', nombre: 'History', cat: 'Cultura'}, {id: 'history2', nombre: 'History 2', cat: 'Cultura'}, {id: 'natgeo', nombre: 'Nat Geo', cat: 'Cultura'},
+            {id: 'animalplanet', nombre: 'Animal Planet', cat: 'Cultura'}, {id: 'discoverychannel', nombre: 'Discovery Channel', cat: 'Cultura'}, {id: 'discoveryhyh', nombre: 'Discovery H&H', cat: 'Cultura'},
+            {id: 'investigation', nombre: 'ID Investigation', cat: 'Cultura'}, {id: 'elgourmet', nombre: 'El Gourmet', cat: 'Cultura'}, {id: 'disneyjr', nombre: 'Disney Jr', cat: 'Niños'},
+            {id: 'nick', nombre: 'Nick', cat: 'Niños'}, {id: 'nickjr', nombre: 'Nick Jr', cat: 'Niños'}, {id: 'cartoonnetwork', nombre: 'Cartoon Network', cat: 'Niños'},
+            {id: 'cartoonito', nombre: 'Cartoonito', cat: 'Niños'}, {id: 'tooncast', nombre: 'Tooncast', cat: 'Niños'}, {id: 'discoverykids', nombre: 'Discovery Kids', cat: 'Niños'},
+            {id: 'disneychannel', nombre: 'Disney Channel', cat: 'Niños'}
+        ];
+
+        let index = 0, menuOpen = false, keypadOpen = false, focusIdx = 0, timerHUD, timerNum, numInput = "";
+
+        function restoreFocus() { window.focus(); document.body.focus(); }
+        window.addEventListener('blur', () => { setTimeout(restoreFocus, 100); });
+
+        function cargarCanal(i) {
+            if (i < 0 || i >= canales.length) return;
+            index = i;
+            const c = canales[index];
+            document.getElementById('main-player').src = `https://embed.saohgdasregions.fun/embed2/${c.id}.html`;
+            document.getElementById('hud-content').innerHTML = `CH <b>${(index + 1).toString().padStart(2, '0')}</b> - ${c.nombre}`;
+            const hud = document.getElementById('hud');
+            hud.classList.add('show');
+            clearTimeout(timerHUD);
+            timerHUD = setTimeout(() => hud.classList.remove('show'), 4000);
+            restoreFocus();
+        }
+
+        function cambiarCanal(dir) {
+            index = (index + dir + canales.length) % canales.length;
+            cargarCanal(index);
+        }
+
+        function toggleMenu() {
+            menuOpen = !menuOpen;
+            document.body.classList.toggle('menu-active', menuOpen);
+            document.getElementById('navbar').style.display = menuOpen ? 'block' : 'none';
+            if(menuOpen) { focusIdx = index; actualizarFoco(); }
+            restoreFocus();
+        }
+
+        function toggleKeypad() {
+            keypadOpen = !keypadOpen;
+            document.getElementById('android-keypad').classList.toggle('show', keypadOpen);
+            restoreFocus();
+        }
+
+        function handleNumbers(num) {
+            numInput += num;
+            const display = document.getElementById('num-selector');
+            display.innerText = numInput;
+            display.style.display = "block";
+            clearTimeout(timerNum);
+            timerNum = setTimeout(() => {
+                const target = parseInt(numInput) - 1;
+                if (target >= 0 && target < canales.length) cargarCanal(target);
+                numInput = "";
+                display.style.display = "none";
+                if(keypadOpen) toggleKeypad();
+                restoreFocus();
+            }, 1200);
+        }
+
+        function actualizarFoco() {
+            const cards = document.querySelectorAll('.card');
+            cards.forEach((c, i) => {
+                c.classList.toggle('focused', i === focusIdx);
+                if(i === focusIdx) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.keyCode || e.which;
+            if (key === 405 || key === 32) { e.preventDefault(); toggleMenu(); return; }
+            if (key >= 48 && key <= 57) { handleNumbers(key - 48); return; }
+
+            if (menuOpen) {
+                if (key === 38) { focusIdx = Math.max(0, focusIdx - 5); actualizarFoco(); }
+                if (key === 40) { focusIdx = Math.min(canales.length - 1, focusIdx + 5); actualizarFoco(); }
+                if (key === 37) { focusIdx = Math.max(0, focusIdx - 1); actualizarFoco(); }
+                if (key === 39) { focusIdx = Math.min(canales.length - 1, focusIdx + 1); actualizarFoco(); }
+                if (key === 13) { cargarCanal(focusIdx); toggleMenu(); }
+                if (key === 461 || key === 27) toggleMenu(); 
+            } else {
+                if (key === 427 || key === 33 || key === 38) cambiarCanal(1);
+                if (key === 428 || key === 34 || key === 40) cambiarCanal(-1);
+                if (key === 13) toggleMenu();
+            }
+        });
+
+        window.onload = () => {
+            const container = document.getElementById('contenedor-canales');
+            const cats = [...new Set(canales.map(c => c.cat))];
+            cats.forEach(cat => {
+                const section = document.createElement('div');
+                section.innerHTML = `<div class="category-name">${cat}</div><div class="channels-grid" id="cat-${cat}"></div>`;
+                container.appendChild(section);
+            });
+            canales.forEach((c, i) => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `<span style="font-size:10px; opacity:0.6; display:block; margin-bottom:5px;">CANAL ${i + 1}</span><strong>${c.nombre}</strong>`;
+                card.onclick = () => { cargarCanal(i); toggleMenu(); };
+                document.getElementById(`cat-${c.cat}`).appendChild(card);
+            });
+            cargarCanal(0);
+            restoreFocus();
+        };
+    </script>
+</body>
+</html>
